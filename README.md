@@ -1,5 +1,12 @@
 # voiceclonation-linux
 
+> **v2 en curso (dic-2026):** la v1 con So-VITS-SVC nunca sonó bien (pitidos graves). El diagnóstico está en
+> [`docs/DIAGNOSTICO_E_INVESTIGACION.md`](docs/DIAGNOSTICO_E_INVESTIGACION.md) y la nueva arquitectura en
+> [`docs/PROPUESTA_V2.md`](docs/PROPUESTA_V2.md): paquete `vozclon/` con motores **Seed-VC** (zero-shot) y
+> **Applio / RVC v2** (entrenado con tu voz), API `uvicorn vozclon.api:app` y pruebas en `tests/`.
+> Todo lo que sigue describe la **v1 (legado)**, que se conserva sin cambios.
+
+
 Pipeline completo y optimizado para clonación de voz artística usando **So-VITS-SVC**, **Demucs** y **FastAPI**.
 
 > **Recomendado:** Entrena y ejecuta en **Linux/WSL** (Windows Subsystem for Linux) con Python 3.10+ y GPU Nvidia.  

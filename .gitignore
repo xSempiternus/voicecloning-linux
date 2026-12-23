@@ -132,3 +132,7 @@ poetry.lock
 .*.swo
 *.sublime-workspace
 *.sublime-project
+
+# vozclon v2
+third_party/
+runs/

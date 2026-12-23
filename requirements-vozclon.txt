@@ -1,0 +1,11 @@
+# Backend v2 (vozclon). Los motores (Seed-VC, Applio) van en sus propios venvs: ver scripts/instalar_motores.sh
+numpy
+scipy
+soundfile
+fastapi
+uvicorn[standard]
+python-multipart
+demucs
+# pruebas
+pytest
+httpx
