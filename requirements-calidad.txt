@@ -1,0 +1,2 @@
+# Similitud de hablante para `python -m vozclon calidad` (instala torch; opcional)
+resemblyzer

@@ -4,6 +4,16 @@
 > [`docs/DIAGNOSTICO_E_INVESTIGACION.md`](docs/DIAGNOSTICO_E_INVESTIGACION.md) y la nueva arquitectura en
 > [`docs/PROPUESTA_V2.md`](docs/PROPUESTA_V2.md): paquete `vozclon/` con motores **Seed-VC** (zero-shot) y
 > **Applio / RVC v2** (entrenado con tu voz), API `uvicorn vozclon.api:app` y pruebas en `tests/`.
+> **Habla con tu voz (dic-2026):** motor **Qwen3-TTS** (texto → tu voz, Apache-2.0, español) y métrica de calidad
+> (pitidos, zumbido, recorte, similitud de hablante). Por qué y cómo: [`docs/TTS_QWEN3.md`](docs/TTS_QWEN3.md).
+>
+> ```bash
+> bash scripts/instalar_qwen3tts.sh
+> export VOZCLON_REFERENCIA_HABLA=~/voz/ref_10s.wav VOZCLON_REFERENCIA_HABLA_TEXTO=~/voz/ref_10s.txt
+> python -m vozclon hablar "Hola, soy Nico." --salida prueba.wav
+> python -m vozclon calidad prueba.wav v1_sovits.wav --referencia ~/voz/ref_10s.wav
+> ```
+>
 > Todo lo que sigue describe la **v1 (legado)**, que se conserva sin cambios.
 
 
