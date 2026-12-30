@@ -61,7 +61,7 @@ pytest tests                                 # 26 pruebas con motores simulados
 | 2 | Dataset: grabar y preparar | 15-45 min cantando (escalas graves/agudas, vocales, frases), sin reverb ni música | `dataset` reporta ≥15 min y ≥1.5 octavas |
 | 3 | Entrenar Applio (RVC v2, rmvpe, preentrenado oficial) | GPU con ≥6-8 GB recomendable; unas horas | Elegir checkpoint escuchando un clip fijo |
 | 4 | Comparar Seed-VC (zero-shot y fine-tune), YingMusic-SVC y Applio | — | Similitud de hablante (resemblyzer), correlación de F0, escucha a ciegas |
-| 5 (opcional) | TTS en español: Qwen3-TTS zero-shot vs Chatterbox LatAm | 10 s de habla + su transcripción | Que suene a ti en una frase nueva |
+| 5 (en curso) | TTS en español: Qwen3-TTS zero-shot y fine-tune (`docs/TTS_QWEN3.md`) | 5-15 s de habla + su transcripción; 10-30 min para fine-tune | `calidad`: limpio y similitud > 0.75 en frases nuevas |
 
 ## Entrenar Applio (fase 3)
 
