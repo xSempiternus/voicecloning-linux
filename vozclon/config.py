@@ -32,6 +32,14 @@ class Config:
     modelo_index: Path | None = field(default_factory=lambda: _ruta("VOZCLON_MODELO_INDEX", None))
     seedvc_checkpoint: Path | None = field(default_factory=lambda: _ruta("VOZCLON_SEEDVC_CHECKPOINT", None))  # fine-tune opcional
     seedvc_config: Path | None = field(default_factory=lambda: _ruta("VOZCLON_SEEDVC_CONFIG", None))
+    # TTS (habla) con Qwen3-TTS, en su propio venv (scripts/instalar_qwen3tts.sh)
+    qwen_python: str = field(default_factory=lambda: os.environ.get(
+        "VOZCLON_QWEN_PYTHON", str(RAIZ / "third_party" / "qwen3-tts" / ".venv" / "bin" / "python")))
+    tts_modelo: str = field(default_factory=lambda: os.environ.get("VOZCLON_TTS_MODELO", "Qwen/Qwen3-TTS-12Hz-1.7B-Base"))
+    tts_idioma: str = field(default_factory=lambda: os.environ.get("VOZCLON_TTS_IDIOMA", "spanish"))
+    tts_hablante: str | None = field(default_factory=lambda: os.environ.get("VOZCLON_TTS_HABLANTE") or None)  # solo con fine-tune
+    referencia_habla: Path | None = field(default_factory=lambda: _ruta("VOZCLON_REFERENCIA_HABLA", None))  # 5-15 s hablando
+    referencia_habla_texto: Path | None = field(default_factory=lambda: _ruta("VOZCLON_REFERENCIA_HABLA_TEXTO", None))
     # Rango vocal medido de tu voz (Hz); si falta, se calcula desde la referencia
     rango_voz: tuple[float, float] | None = None
 
