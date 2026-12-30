@@ -92,3 +92,34 @@ def convertir_cancion(cancion: Path, motor: Motor, cfg: Config, trabajo_dir: Pat
                                "motor": motor.nombre}, ensure_ascii=False, indent=2))
     res.reporte = rep
     return res
+
+
+@dataclass
+class ResultadoHabla:
+    voz: Path
+    calidad: dict
+    reporte: Path
+    avisos: list[str] = field(default_factory=list)
+
+
+def hablar(texto: str, motor: Motor, cfg: Config, trabajo_dir: Path, extra: dict | None = None,
+           embebedor=None) -> ResultadoHabla:
+    """Texto → tu voz con un motor TTS, nivelada a -20 dB RMS y con su reporte de calidad."""
+    from . import calidad
+
+    texto = texto.strip()
+    if not texto:
+        raise ValueError("El texto está vacío.")
+    trabajo_dir.mkdir(parents=True, exist_ok=True)
+    entrada = trabajo_dir / "texto.txt"
+    entrada.write_text(texto, encoding="utf-8")
+    salida = motor.convertir(Peticion(entrada, trabajo_dir / "salida_motor", extra=dict(extra or {})))
+    x, sr = audio.cargar(salida, sr=None)
+    voz = audio.guardar(trabajo_dir / "voz.wav", audio.normalizar_rms(x, -20.0), sr)
+    avisos = list(getattr(motor, "avisos", lambda: [])())
+    cal = calidad.evaluar(voz, cfg.referencia_habla, embebedor).a_dict()
+    avisos += cal["avisos"]
+    rep = trabajo_dir / "reporte.json"
+    rep.write_text(json.dumps({"motor": motor.nombre, "caracteres": len(texto), "calidad": cal,
+                               "avisos": avisos}, ensure_ascii=False, indent=2))
+    return ResultadoHabla(voz, cal, rep, avisos)
