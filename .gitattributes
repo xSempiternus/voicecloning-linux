@@ -1,0 +1,12 @@
+# Los scripts de shell se ejecutan en Linux/WSL: siempre con LF, aunque se clone desde Windows
+# (con CRLF bash falla con "$'\r': command not found"). Issue #3.
+*.sh text eol=lf
+
+# Audio y modelos: binarios, sin conversión de saltos de línea
+*.wav binary
+*.flac binary
+*.mp3 binary
+*.m4a binary
+*.pth binary
+*.pt binary
+*.onnx binary
