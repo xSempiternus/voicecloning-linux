@@ -54,12 +54,23 @@ class Qwen3TTS(Motor):
                     "se clona solo con el x-vector y se parece menos a ti."]
         return []
 
+    @staticmethod
+    def _textos(p: Peticion) -> list[Path]:
+        """Textos de la petición: p.extra["textos"] (varias frases) o p.voz_fuente."""
+        return [Path(t) for t in p.extra.get("textos", [])] or [p.voz_fuente]
+
+    def salidas(self, p: Peticion) -> list[Path]:
+        """Un wav por texto, en el mismo orden; con un solo texto, tts.wav como siempre."""
+        n = len(self._textos(p))
+        if n == 1:
+            return [p.salida_dir / "tts.wav"]
+        return [p.salida_dir / f"tts_{i:02d}.wav" for i in range(1, n + 1)]
+
     def comando(self, p: Peticion) -> tuple[list[str], Path | None]:
-        salida = p.salida_dir / "tts.wav"
-        argv = [self.cfg.qwen_python, str(RUNNER),
-                "--texto-archivo", str(p.voz_fuente),
-                "--salida", str(salida),
-                "--modelo", str(self.cfg.tts_modelo),
+        argv = [self.cfg.qwen_python, str(RUNNER)]
+        for texto, salida in zip(self._textos(p), self.salidas(p)):
+            argv += ["--texto-archivo", str(texto), "--salida", str(salida)]
+        argv += ["--modelo", str(self.cfg.tts_modelo),
                 "--idioma", str(p.extra.get("idioma", self.cfg.tts_idioma))]
         if self.finetune:
             argv += ["--hablante", self.cfg.tts_hablante]
@@ -74,10 +85,10 @@ class Qwen3TTS(Motor):
         return argv, None
 
     def localizar_salida(self, p: Peticion) -> Path:
-        ruta = p.salida_dir / "tts.wav"
-        if not ruta.exists():
-            raise FileNotFoundError(f"Qwen3-TTS no dejó {ruta}")
-        return ruta
+        for ruta in self.salidas(p):
+            if not ruta.exists():
+                raise FileNotFoundError(f"Qwen3-TTS no dejó {ruta}")
+        return self.salidas(p)[0]
 
     def info(self) -> dict:
         return {**super().info(), "tipo": "tts", "modo": "fine-tune" if self.finetune else "zero-shot",

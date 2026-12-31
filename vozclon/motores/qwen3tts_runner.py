@@ -63,8 +63,10 @@ def _leer(ruta: str | None) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Qwen3-TTS: texto → tu voz")
-    ap.add_argument("--texto-archivo", required=True)
-    ap.add_argument("--salida", required=True, help="wav de salida")
+    ap.add_argument("--texto-archivo", required=True, action="append",
+                    help="txt a sintetizar; repítelo para varias frases con una sola carga del modelo")
+    ap.add_argument("--salida", required=True, action="append",
+                    help="wav de salida, uno por --texto-archivo y en el mismo orden")
     ap.add_argument("--modelo", default="Qwen/Qwen3-TTS-12Hz-1.7B-Base")
     ap.add_argument("--idioma", default="spanish")
     ap.add_argument("--referencia", help="wav de tu voz, 5-15 s, en seco")
@@ -98,10 +100,13 @@ def main(argv: list[str] | None = None) -> int:
     if device == "cpu":
         print("Aviso: sin GPU CUDA, va a ser lento.", file=sys.stderr)
 
-    texto = _leer(a.texto_archivo) or ""
-    trozos = dividir_texto(texto, a.max_chars)
-    if not trozos:
-        print("El texto está vacío.", file=sys.stderr)
+    if len(a.texto_archivo) != len(a.salida):
+        print("Pasa un --salida por cada --texto-archivo.", file=sys.stderr)
+        return 2
+    trabajos = [(dividir_texto(_leer(t) or "", a.max_chars), Path(o)) for t, o in zip(a.texto_archivo, a.salida)]
+    vacios = [t for t, (trozos, _) in zip(a.texto_archivo, trabajos) if not trozos]
+    if vacios:
+        print("El texto está vacío: " + ", ".join(vacios), file=sys.stderr)
         return 2
 
     torch.manual_seed(a.semilla)
@@ -125,16 +130,18 @@ def main(argv: list[str] | None = None) -> int:
         def sintetizar(t):
             return modelo.generate_voice_clone(text=t, language=a.idioma, voice_clone_prompt=prompt, **gen)
 
-    partes, sr = [], None
-    for i, t in enumerate(trozos, 1):
-        wavs, sr = sintetizar(t)
-        partes.append(np.asarray(wavs[0], dtype=np.float32).reshape(-1))
-        print(f"[{i}/{len(trozos)}] {len(t)} caracteres", file=sys.stderr)
-    silencio = np.zeros(int(a.pausa * sr), np.float32)
-    salida = np.concatenate([p for x in partes for p in (x, silencio)][:-1])
-    Path(a.salida).parent.mkdir(parents=True, exist_ok=True)
-    sf.write(a.salida, salida, sr, subtype="PCM_16")
-    print(a.salida)
+    # El modelo y el prompt de tu voz se cargan una vez para todas las frases (issue #3).
+    for n, (trozos, salida_wav) in enumerate(trabajos, 1):
+        partes, sr = [], None
+        for i, t in enumerate(trozos, 1):
+            wavs, sr = sintetizar(t)
+            partes.append(np.asarray(wavs[0], dtype=np.float32).reshape(-1))
+            print(f"[{n}/{len(trabajos)}] trozo {i}/{len(trozos)}: {len(t)} caracteres", file=sys.stderr)
+        silencio = np.zeros(int(a.pausa * sr), np.float32)
+        salida = np.concatenate([p for x in partes for p in (x, silencio)][:-1])
+        salida_wav.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(salida_wav, salida, sr, subtype="PCM_16")
+        print(salida_wav)
     return 0
 
 
