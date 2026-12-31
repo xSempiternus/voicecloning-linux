@@ -169,3 +169,18 @@ def test_estudio_hablar_sin_motor_da_503_al_tiro(tmp_path):
     r = c.post("/v2/estudio/hablar", data={"texto": "Hola"})
     assert r.status_code == 503
     assert "instalar_qwen3tts" in r.json()["detail"] and "REFERENCIA_HABLA" in r.json()["detail"]
+
+
+def test_pagina_del_estudio(cliente):
+    c, _ = cliente
+    r = c.get("/", follow_redirects=False)
+    assert r.status_code in (302, 307) and r.headers["location"] == "/v2/estudio"
+    p = c.get("/v2/estudio")
+    assert p.status_code == 200 and p.headers["content-type"].startswith("text/html")
+    html = p.text
+    # la página llama solo a rutas que existen en la API
+    for ruta in ("/v2/motores", "/v2/referencia", "/v2/estudio/hablar", "/v2/calidad"):
+        assert f'"{ruta}"' in html, ruta
+    rutas = {r.path for r in c.app.routes}
+    assert {"/v2/motores", "/v2/referencia", "/v2/estudio/hablar", "/v2/calidad"} <= rutas
+    assert "innerHTML" not in html  # todo texto del servidor va con textContent

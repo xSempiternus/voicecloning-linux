@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estudio de voz · vozclon</title>
+<style>
+  :root {
+    --fondo: #0f1115; --panel: #171a21; --borde: #262b36; --texto: #e8eaf0; --suave: #9aa3b5;
+    --acento: #7c9cff; --ok: #3ecf8e; --alerta: #f5b14c; --mal: #ff6b6b; --radio: 14px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --fondo: #f6f7fb; --panel: #fff; --borde: #e3e6ee; --texto: #161a22; --suave: #5d6678;
+            --ok: #0f9960; --alerta: #b86e00; --mal: #d63c3c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 18px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -.01em; }
+  h2 { font-size: 17px; margin: 0 0 4px; }
+  .sub { color: var(--suave); margin: 0 0 14px; }
+  section { background: var(--panel); border: 1px solid var(--borde); border-radius: var(--radio);
+            padding: 20px; margin-top: 18px; }
+  textarea { width: 100%; min-height: 84px; resize: vertical; padding: 10px 12px; border-radius: 10px;
+             border: 1px solid var(--borde); background: var(--fondo); color: var(--texto); font: inherit; }
+  label { display: block; font-weight: 600; margin: 12px 0 6px; }
+  button { font: inherit; border-radius: 999px; border: 1px solid var(--borde); background: transparent;
+           color: var(--texto); padding: 8px 16px; cursor: pointer; }
+  button.primario { background: var(--acento); border-color: var(--acento); color: #fff; font-weight: 600; }
+  button.grabando { background: var(--mal); border-color: var(--mal); color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .fila { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+          font-size: 13px; border: 1px solid var(--borde); color: var(--suave); }
+  .chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+  .chip.alerta { color: var(--alerta); border-color: color-mix(in srgb, var(--alerta) 45%, transparent); }
+  .chip.mal { color: var(--mal); border-color: color-mix(in srgb, var(--mal) 45%, transparent); }
+  .medidor { flex: 1; min-width: 160px; height: 10px; background: var(--fondo); border-radius: 99px;
+             border: 1px solid var(--borde); overflow: hidden; }
+  .medidor > div { height: 100%; width: 0; background: var(--ok); transition: width .06s linear; }
+  .reloj { font-variant-numeric: tabular-nums; color: var(--suave); min-width: 110px; }
+  .reloj.enrango { color: var(--ok); }
+  audio { width: 100%; margin-top: 10px; }
+  .nota { margin-top: 10px; display: grid; gap: 8px; }
+  .metricas { display: flex; gap: 8px; flex-wrap: wrap; }
+  .avisos { margin: 0; padding-left: 18px; color: var(--alerta); font-size: 14px; }
+  .parecido { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .barra { position: relative; flex: 1; max-width: 260px; height: 8px; border-radius: 99px;
+           background: var(--fondo); border: 1px solid var(--borde); }
+  .barra > div { height: 100%; border-radius: 99px; }
+  .barra::after { content: ""; position: absolute; left: 75%; top: -4px; bottom: -4px; width: 2px;
+                  background: var(--suave); }
+  .resultado { border-top: 1px solid var(--borde); padding-top: 14px; margin-top: 14px; }
+  .resultado p { margin: 0; font-weight: 600; }
+  .aviso-caja { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--borde);
+                color: var(--suave); font-size: 14px; margin-top: 12px; }
+  .aviso-caja.mal { color: var(--mal); border-color: color-mix(in srgb, var(--mal) 45%, transparent); }
+  input[type=file] { color: var(--suave); font: inherit; font-size: 14px; }
+  input[type=file]::file-selector-button { font: inherit; border-radius: 999px; border: 1px solid var(--borde);
+    background: transparent; color: var(--texto); padding: 6px 14px; margin-right: 10px; cursor: pointer; }
+  a { color: var(--acento); }
+  details summary { cursor: pointer; font-weight: 600; }
+  .oculto { display: none !important; }
+  .girando { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--borde);
+             border-top-color: var(--acento); border-radius: 50%; animation: g 0.8s linear infinite; }
+  @keyframes g { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Estudio de voz</h1>
+    <span id="estadoMotor" class="chip">Revisando Qwen3-TTS…</span>
+  </header>
+  <div id="problemasMotor" class="aviso-caja oculto"></div>
+
+  <section>
+    <h2>1. Tu voz de referencia</h2>
+    <p class="sub">Entre 5 y 15 s hablando en seco: micrófono cerca, pieza sin eco, sin música, tono natural.</p>
+
+    <div id="refActual"></div>
+
+    <label for="refTexto">Lee esto en voz alta (si dices otra cosa, corrígelo para que calce exacto)</label>
+    <textarea id="refTexto">Hola, soy Nico. Estoy grabando esta frase para que mi voz clonada suene natural, tranquila y con mi forma de hablar.</textarea>
+
+    <div class="fila">
+      <button id="btnGrabar" class="primario">● Grabar</button>
+      <div class="medidor" title="Nivel del micrófono"><div id="nivel"></div></div>
+      <span id="reloj" class="reloj">0,0 s · ideal 5-15 s</span>
+    </div>
+    <div id="sinMicro" class="aviso-caja oculto">El navegador no deja usar el micrófono en esta dirección.
+      Ábrela como <b>http://localhost:8000/v2/estudio</b> (o con https) o sube un archivo.</div>
+
+    <div id="previa" class="oculto">
+      <audio id="audioPrevia" controls></audio>
+      <div class="fila">
+        <button id="btnGuardarRef" class="primario">Usar como referencia</button>
+        <button id="btnDescartar">Descartar</button>
+      </div>
+    </div>
+
+    <div class="fila">
+      <label for="refArchivo" style="margin:0;font-weight:400;color:var(--suave)">o sube un audio (WAV, FLAC, OGG):</label>
+      <input id="refArchivo" type="file" accept="audio/*">
+    </div>
+    <div id="refError" class="aviso-caja mal oculto"></div>
+  </section>
+
+  <section>
+    <h2>2. Prueba frases con tu voz</h2>
+    <p class="sub">Una frase por línea. Cada tanda carga el modelo una vez (con tu GPU tarda unos minutos),
+      así que conviene poner varias juntas.</p>
+    <textarea id="frases" placeholder="Hola, soy Nico y esta es mi voz clonada.&#10;Nos vemos mañana en la reunión."></textarea>
+    <div class="fila">
+      <button id="btnHablar" class="primario">Generar</button>
+      <span id="cuentaFrases" class="chip">0 frases</span>
+      <span id="progreso" class="oculto"><span class="girando"></span> <span id="progresoTxt"></span></span>
+    </div>
+    <div id="hablarError" class="aviso-caja mal oculto"></div>
+    <div id="resultados"></div>
+  </section>
+
+  <section>
+    <details>
+      <summary>Medir otro audio</summary>
+      <p class="sub">Por ejemplo, una exportación de otro programa: misma nota de pitidos, zumbido, recorte y parecido con tu referencia.</p>
+      <input id="medirArchivo" type="file" accept="audio/*">
+      <div id="medirNota"></div>
+    </details>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const UMBRAL_PARECIDO = 0.75;
+
+function el(tag, props = {}, ...hijos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+  }
+  for (const h of hijos) if (h) e.append(h);
+  return e;
+}
+
+function mostrarError(caja, mensaje) {
+  caja.textContent = mensaje; caja.classList.toggle("oculto", !mensaje);
+}
+
+async function pedir(url, opciones) {
+  const r = await fetch(url, opciones);
+  let j = null;
+  try { j = await r.json(); } catch { /* respuesta sin JSON */ }
+  if (!r.ok) {
+    const d = j && j.detail;
+    throw new Error(typeof d === "string" ? d : `Error ${r.status}`);
+  }
+  return j;
+}
+
+const fmt = (n, d = 1) => Number(n).toLocaleString("es-CL", { maximumFractionDigits: d, minimumFractionDigits: d });
+
+// --- Nota de calidad (sirve para la referencia y para cada frase) ---
+function nota(cal, esReferencia = false) {
+  const caja = el("div", { class: "nota" });
+  const bien = esReferencia ? cal.veredicto === "lista" : cal.veredicto === "limpio";
+  const met = el("div", { class: "metricas" });
+  met.append(el("span", { class: "chip " + (bien ? "ok" : "alerta"),
+    text: bien ? (esReferencia ? "Lista para clonar" : "Sin problemas") : "Con problemas" }));
+  met.append(el("span", { class: "chip", text: `${fmt(cal.duracion_s)} s` }));
+  if (cal.nivel_db !== undefined) met.append(el("span", { class: "chip", text: `Nivel ${fmt(cal.nivel_db)} dB` }));
+  met.append(el("span", { class: "chip " + (cal.pitido_tono_puro_pct >= 5 ? "mal" : ""),
+    text: `Pitidos ${fmt(cal.pitido_tono_puro_pct)} %` }));
+  met.append(el("span", { class: "chip " + (cal.zumbidos_hz.length ? "mal" : ""),
+    text: cal.zumbidos_hz.length ? `Zumbido ${cal.zumbidos_hz.map((f) => Math.round(f)).join(", ")} Hz` : "Sin zumbido" }));
+  met.append(el("span", { class: "chip " + (cal.recorte_pct >= 0.1 ? "mal" : ""),
+    text: `Recorte ${fmt(cal.recorte_pct, 2)} %` }));
+  caja.append(met);
+
+  if (!esReferencia) {
+    const p = el("div", { class: "parecido" });
+    if (cal.similitud === null || cal.similitud === undefined) {
+      p.append(el("span", { text: `Parecido con tu voz: ${cal.similitud_nota}` }));
+    } else {
+      const barra = el("div", { class: "barra", title: "La raya marca 0,75: sobre eso suele ser la misma persona" });
+      const relleno = el("div");
+      relleno.style.width = `${Math.max(0, Math.min(1, cal.similitud)) * 100}%`;
+      relleno.style.background = cal.similitud >= UMBRAL_PARECIDO ? "var(--ok)" : "var(--alerta)";
+      barra.append(relleno);
+      p.append(el("span", { text: `Parecido con tu voz ${fmt(cal.similitud, 2)}` }), barra);
+    }
+    caja.append(p);
+  }
+  if (cal.avisos && cal.avisos.length) {
+    const ul = el("ul", { class: "avisos" });
+    cal.avisos.forEach((a) => ul.append(el("li", { text: a })));
+    caja.append(ul);
+  }
+  return caja;
+}
+
+// --- Estado del motor y referencia actual ---
+async function cargarMotor() {
+  try {
+    const motores = await pedir("/v2/motores");
+    const q = motores.find((m) => m.nombre === "qwen3tts");
+    const chip = $("estadoMotor");
+    if (!q) { chip.textContent = "Sin motor de habla"; chip.className = "chip mal"; return; }
+    chip.textContent = q.listo ? "Qwen3-TTS listo" : "A Qwen3-TTS le falta algo";
+    chip.className = "chip " + (q.listo ? "ok" : "alerta");
+    mostrarError($("problemasMotor"), q.listo ? "" : q.problemas.join(" · "));
+  } catch (e) {
+    $("estadoMotor").textContent = "No pude hablar con la API";
+    $("estadoMotor").className = "chip mal";
+  }
+}
+
+async function cargarReferencia() {
+  const caja = $("refActual");
+  caja.replaceChildren();
+  const j = await pedir("/v2/referencia");
+  if (!j.hay) {
+    caja.append(el("div", { class: "aviso-caja", text: "Aún no hay referencia: graba una abajo o sube un archivo." }));
+    return;
+  }
+  const origen = j.origen === "estudio" ? "grabada en el estudio" : "de tus variables de entorno";
+  const cab = el("div", { class: "fila" }, el("strong", { text: `Referencia actual (${origen})` }));
+  if (j.origen === "estudio") {
+    const borrar = el("button", { text: "Borrar" });
+    borrar.onclick = async () => {
+      if (!confirm("¿Borrar la referencia grabada en el estudio?")) return;
+      await pedir("/v2/referencia", { method: "DELETE" });
+      cargarReferencia(); cargarMotor();
+    };
+    cab.append(borrar);
+  }
+  const reproductor = el("audio", { controls: "" });
+  reproductor.src = `${j.escuchar}?t=${Date.now()}`;
+  caja.append(cab, reproductor);
+  if (j.texto) caja.append(el("p", { class: "sub", text: `«${j.texto}»` }));
+  caja.append(nota(j.nota, true));
+}
+
+// --- Grabación: MediaRecorder → WAV PCM 16 bits mono, en el navegador ---
+let grabadora = null, pedazos = [], flujo = null, ctx = null, animacion = null, inicio = 0, wavPrevia = null;
+const MAX_GRABACION_S = 20;
+
+function wavDesde(buffer) {
+  const n = buffer.length, sr = buffer.sampleRate, canales = buffer.numberOfChannels;
+  const mono = new Float32Array(n);
+  for (let c = 0; c < canales; c++) {
+    const d = buffer.getChannelData(c);
+    for (let i = 0; i < n; i++) mono[i] += d[i] / canales;
+  }
+  const vista = new DataView(new ArrayBuffer(44 + n * 2));
+  const texto = (o, s) => [...s].forEach((ch, i) => vista.setUint8(o + i, ch.charCodeAt(0)));
+  texto(0, "RIFF"); vista.setUint32(4, 36 + n * 2, true); texto(8, "WAVE"); texto(12, "fmt ");
+  vista.setUint32(16, 16, true); vista.setUint16(20, 1, true); vista.setUint16(22, 1, true);
+  vista.setUint32(24, sr, true); vista.setUint32(28, sr * 2, true); vista.setUint16(32, 2, true);
+  vista.setUint16(34, 16, true); texto(36, "data"); vista.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(-1, Math.min(1, mono[i]));
+    vista.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([vista], { type: "audio/wav" });
+}
+
+function actualizarReloj(seg) {
+  const r = $("reloj");
+  r.textContent = `${fmt(seg)} s · ideal 5-15 s`;
+  r.classList.toggle("enrango", seg >= 5 && seg <= 15);
+}
+
+async function empezarGrabacion() {
+  mostrarError($("refError"), "");
+  try {
+    // Sin supresión de ruido ni ganancia automática: el modelo copia lo que oye.
+    flujo = await navigator.mediaDevices.getUserMedia({ audio: {
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    mostrarError($("refError"), "No tengo permiso para usar el micrófono: " + e.message);
+    return;
+  }
+  ctx = new AudioContext();
+  const analizador = ctx.createAnalyser();
+  analizador.fftSize = 2048;
+  ctx.createMediaStreamSource(flujo).connect(analizador);
+  const muestras = new Float32Array(analizador.fftSize);
+  const nivel = $("nivel");
+  inicio = performance.now();
+  const dibujar = () => {
+    analizador.getFloatTimeDomainData(muestras);
+    let suma = 0, pico = 0;
+    for (const v of muestras) { suma += v * v; pico = Math.max(pico, Math.abs(v)); }
+    const db = 20 * Math.log10(Math.sqrt(suma / muestras.length) + 1e-9);
+    nivel.style.width = `${Math.max(0, Math.min(100, (db + 60) * 100 / 60))}%`;
+    nivel.style.background = pico > 0.98 ? "var(--mal)" : db < -40 ? "var(--alerta)" : "var(--ok)";
+    const seg = (performance.now() - inicio) / 1000;
+    actualizarReloj(seg);
+    if (seg >= MAX_GRABACION_S) { detenerGrabacion(); return; }
+    animacion = requestAnimationFrame(dibujar);
+  };
+  dibujar();
+
+  pedazos = [];
+  grabadora = new MediaRecorder(flujo);
+  grabadora.ondataavailable = (ev) => pedazos.push(ev.data);
+  grabadora.onstop = async () => {
+    const crudo = new Blob(pedazos, { type: grabadora.mimeType });
+    try {
+      const buffer = await ctx.decodeAudioData(await crudo.arrayBuffer());
+      wavPrevia = wavDesde(buffer);
+      $("audioPrevia").src = URL.createObjectURL(wavPrevia);
+      $("previa").classList.remove("oculto");
+    } catch (e) {
+      mostrarError($("refError"), "No pude convertir la grabación a WAV: " + e.message);
+    } finally {
+      ctx.close();
+    }
+  };
+  grabadora.start();
+  const b = $("btnGrabar");
+  b.textContent = "■ Detener"; b.className = "grabando";
+}
+
+function detenerGrabacion() {
+  cancelAnimationFrame(animacion);
+  if (grabadora && grabadora.state !== "inactive") grabadora.stop();
+  if (flujo) flujo.getTracks().forEach((t) => t.stop());
+  $("nivel").style.width = "0";
+  const b = $("btnGrabar");
+  b.textContent = "● Grabar de nuevo"; b.className = "primario";
+}
+
+async function subirReferencia(archivo, nombre) {
+  mostrarError($("refError"), "");
+  const datos = new FormData();
+  datos.append("archivo", archivo, nombre);
+  datos.append("texto", $("refTexto").value);
+  try {
+    await pedir("/v2/referencia", { method: "POST", body: datos });
+    $("previa").classList.add("oculto");
+    await cargarReferencia();
+    cargarMotor();
+  } catch (e) {
+    mostrarError($("refError"), e.message);
+  }
+}
+
+$("btnGrabar").onclick = () => (grabadora && grabadora.state === "recording" ? detenerGrabacion() : empezarGrabacion());
+$("btnGuardarRef").onclick = () => wavPrevia && subirReferencia(wavPrevia, "referencia.wav");
+$("btnDescartar").onclick = () => { wavPrevia = null; $("previa").classList.add("oculto"); actualizarReloj(0); };
+$("refArchivo").onchange = (ev) => {
+  const f = ev.target.files[0];
+  if (f) subirReferencia(f, f.name);
+  ev.target.value = "";
+};
+if (!navigator.mediaDevices || !window.MediaRecorder) {
+  $("btnGrabar").disabled = true;
+  $("sinMicro").classList.remove("oculto");
+}
+
+// --- Frases ---
+const contarFrases = () => $("frases").value.split("\n").filter((l) => l.trim()).length;
+$("frases").oninput = () => {
+  const n = contarFrases();
+  $("cuentaFrases").textContent = `${n} ${n === 1 ? "frase" : "frases"}`;
+};
+
+$("btnHablar").onclick = async () => {
+  if (!contarFrases()) { mostrarError($("hablarError"), "Escribe al menos una frase."); return; }
+  mostrarError($("hablarError"), "");
+  const boton = $("btnHablar");
+  boton.disabled = true;
+  $("progreso").classList.remove("oculto");
+  const t0 = performance.now();
+  const tic = setInterval(() => {
+    const s = Math.round((performance.now() - t0) / 1000);
+    $("progresoTxt").textContent = `Generando… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }, 500);
+  const datos = new FormData();
+  datos.append("texto", $("frases").value);
+  try {
+    const j = await pedir("/v2/estudio/hablar", { method: "POST", body: datos });
+    const tanda = el("div");
+    for (const f of j.frases) {
+      const r = el("div", { class: "resultado" });
+      const reproductor = el("audio", { controls: "" });
+      reproductor.src = f.descargar;
+      const bajar = el("a", { href: f.descargar, download: `frase_${String(f.n).padStart(2, "0")}.wav`, text: "Descargar WAV" });
+      r.append(el("p", { text: f.texto }), reproductor, el("div", { class: "fila" }, bajar),
+               nota({ ...f.calidad, avisos: f.avisos }));
+      tanda.append(r);
+    }
+    $("resultados").prepend(tanda);
+  } catch (e) {
+    mostrarError($("hablarError"), e.message);
+  } finally {
+    clearInterval(tic);
+    boton.disabled = false;
+    $("progreso").classList.add("oculto");
+  }
+};
+
+// --- Medir otro audio ---
+$("medirArchivo").onchange = async (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const caja = $("medirNota");
+  caja.replaceChildren(el("p", { class: "sub", text: "Midiendo…" }));
+  const datos = new FormData();
+  datos.append("archivo", f, f.name);
+  try {
+    const cal = await pedir("/v2/calidad", { method: "POST", body: datos });
+    const reproductor = el("audio", { controls: "" });
+    reproductor.src = URL.createObjectURL(f);
+    caja.replaceChildren(el("p", { text: cal.archivo }), reproductor, nota(cal));
+  } catch (e) {
+    caja.replaceChildren(el("div", { class: "aviso-caja mal", text: e.message }));
+  }
+  ev.target.value = "";
+};
+
+cargarMotor();
+cargarReferencia().catch((e) => mostrarError($("refError"), e.message));
+</script>
+</body>
+</html>

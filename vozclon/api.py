@@ -13,7 +13,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from . import audio, calidad
 from .config import Config
@@ -26,6 +26,7 @@ MAX_CARACTERES = 5000
 MAX_FRASES = 20
 # Referencia de habla para Qwen3-TTS: 5-15 s recomendados (docs/TTS_QWEN3.md)
 REF_MIN_S, REF_MAX_S = 5.0, 15.0
+PAGINA_ESTUDIO = Path(__file__).resolve().parent / "estudio" / "index.html"
 _SEGURO = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -107,6 +108,15 @@ def crear_app(cfg: Config | None = None, separador=None, tts=None, embebedor=Non
         if len(x) < sr:
             raise HTTPException(400, "el audio dura menos de 1 segundo")
         return audio.guardar(destino, x, sr)
+
+    @app.get("/", include_in_schema=False)
+    def raiz():
+        return RedirectResponse("/v2/estudio")
+
+    @app.get("/v2/estudio", response_class=HTMLResponse)
+    def pagina_estudio():
+        """Graba tu referencia, prueba frases con tu voz y mira la nota de calidad."""
+        return HTMLResponse(PAGINA_ESTUDIO.read_text(encoding="utf-8"))
 
     @app.get("/v2/salud")
     def salud():
