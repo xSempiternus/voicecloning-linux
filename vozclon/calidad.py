@@ -21,6 +21,7 @@ texto o canción; la escucha a ciegas sigue siendo el juez final.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -136,13 +137,41 @@ def recorte(x: np.ndarray, techo: float = 0.999) -> float:
     return 100.0 * float(np.mean(np.abs(x) >= techo)) if x.size else 0.0
 
 
+@contextmanager
+def _torch_load_completo(confiables: set[Path]):
+    """Mientras dura, `torch.load` de los archivos en `confiables` usa weights_only=False.
+
+    PyTorch >= 2.6 carga con weights_only=True por defecto y el pretrained.pt de
+    Resemblyzer (formato anterior a PyTorch 1.6) ya no abre (issue #3). Solo se
+    relaja para ese archivo, que viene dentro del paquete instalado; cualquier
+    otro torch.load sigue igual. Se restaura al salir.
+    """
+    import torch  # type: ignore
+
+    original = torch.load
+
+    def cargar(f, *args, **kw):
+        if isinstance(f, (str, Path)) and Path(f).resolve() in confiables:
+            kw.setdefault("weights_only", False)
+        return original(f, *args, **kw)
+
+    torch.load = cargar
+    try:
+        yield
+    finally:
+        torch.load = original
+
+
 def embebedor_resemblyzer() -> Embebedor | None:
     """Devuelve una función audio→embedding si Resemblyzer está instalado."""
     try:
+        import resemblyzer  # type: ignore
         from resemblyzer import VoiceEncoder, preprocess_wav  # type: ignore
     except Exception:
         return None
-    enc = VoiceEncoder(verbose=False)
+    pesos = (Path(resemblyzer.__file__).resolve().parent / "pretrained.pt").resolve()
+    with _torch_load_completo({pesos}):
+        enc = VoiceEncoder(verbose=False)
 
     def emb(x: np.ndarray, sr: int) -> np.ndarray:
         return enc.embed_utterance(preprocess_wav(x, source_sr=sr))
