@@ -18,11 +18,12 @@ from fastapi.responses import FileResponse
 from . import audio, calidad
 from .config import Config
 from .motores import MOTORES, MOTORES_TTS, MotorNoDisponible, obtener_motor, obtener_tts, todos
-from .pipeline import convertir_cancion, hablar
+from .pipeline import convertir_cancion, hablar, hablar_varias
 
 MAX_BYTES = 200 * 1024 * 1024
 MAX_BYTES_REFERENCIA = 50 * 1024 * 1024
 MAX_CARACTERES = 5000
+MAX_FRASES = 20
 # Referencia de habla para Qwen3-TTS: 5-15 s recomendados (docs/TTS_QWEN3.md)
 REF_MIN_S, REF_MAX_S = 5.0, 15.0
 _SEGURO = re.compile(r"[^A-Za-z0-9._-]+")
@@ -207,6 +208,42 @@ def crear_app(cfg: Config | None = None, separador=None, tts=None, embebedor=Non
         cal = calidad.evaluar(ruta, ref, embebedor_si_hay_referencia()).a_dict()
         cal["archivo"] = nombre_seguro(archivo.filename)
         return cal
+
+    @app.post("/v2/estudio/hablar")
+    def estudio_hablar(texto: str = Form(...), motor: str = Form("qwen3tts")):
+        """Una frase por línea, todas con una sola carga del modelo (issue #3)."""
+        if motor not in MOTORES_TTS:
+            raise HTTPException(400, f"motor debe ser uno de {list(MOTORES_TTS)}")
+        frases = [f.strip() for f in texto.splitlines() if f.strip()]
+        if not frases or len(texto) > MAX_CARACTERES:
+            raise HTTPException(400, f"escribe entre 1 y {MAX_CARACTERES} caracteres")
+        if len(frases) > MAX_FRASES:
+            raise HTTPException(400, f"máximo {MAX_FRASES} frases por tanda")
+        m = tts(motor) if tts else obtener_tts(motor, cfg)
+        problemas = m.verificar()
+        if problemas:
+            raise HTTPException(503, "; ".join(problemas))
+        trabajo = uuid.uuid4().hex
+        try:
+            res = hablar_varias(frases, m, cfg, cfg.datos / "trabajos" / trabajo,
+                                embebedor=embebedor_si_hay_referencia())
+        except MotorNoDisponible as e:
+            raise HTTPException(503, str(e)) from e
+        return {"trabajo": trabajo, "motor": motor, "frases": [
+            {"n": i, "texto": f, "calidad": r.calidad, "avisos": r.avisos,
+             "descargar": f"/v2/resultado/{trabajo}/{i}"}
+            for i, (f, r) in enumerate(zip(frases, res), 1)]}
+
+    @app.get("/v2/resultado/{trabajo}/{n}")
+    def resultado_frase(trabajo: str, n: str):
+        if not re.fullmatch(r"[0-9a-f]{32}", trabajo) or not re.fullmatch(r"[0-9]{1,2}", n) \
+                or not 1 <= int(n) <= MAX_FRASES:
+            raise HTTPException(400, "parámetros inválidos")
+        n = int(n)
+        ruta = cfg.datos / "trabajos" / trabajo / f"{n:02d}" / "voz.wav"
+        if not ruta.exists():
+            raise HTTPException(404, "no existe")
+        return FileResponse(ruta, media_type="audio/wav", filename=f"frase_{n:02d}_{trabajo[:8]}.wav")
 
     @app.get("/v2/resultado/{trabajo}")
     def resultado(trabajo: str, pista: str = "mezcla"):

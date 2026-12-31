@@ -110,3 +110,62 @@ def test_medir_calidad_compara_con_tu_voz(cliente):
     j = c.post("/v2/calidad", files={"archivo": ("x.wav", wav_bytes(voz(seg=3)))}).json()
     assert j["similitud"] is not None and j["similitud"] > 0.9
     assert j["veredicto"] == "limpio"
+
+
+class TTSLote(TTSFalso):
+    """Como Qwen3-TTS: genera todas las frases de una vez (tiene `salidas`)."""
+
+    def __init__(self):
+        super().__init__()
+        self.cargas = 0
+
+    def convertir(self, p, timeout=None):
+        self.cargas += 1
+        for t in p.extra["textos"]:
+            texto = t.read_text(encoding="utf-8")
+            self.textos.append(texto)
+            audio.guardar(p.salida_dir / f"{t.parent.name}.wav", voz(seg=max(1.0, 0.1 * len(texto))), 16000)
+        return p.salida_dir / "01.wav"
+
+    def salidas(self, p):
+        return [p.salida_dir / f"{t.parent.name}.wav" for t in p.extra["textos"]]
+
+
+def test_varias_frases_una_carga(tmp_path):
+    from fastapi.testclient import TestClient
+    from vozclon import api
+
+    m = TTSLote()
+    cfg = Config(datos=tmp_path / "datos", referencia_habla=None, referencia_habla_texto=None)
+    c = TestClient(api.crear_app(cfg, tts=lambda n: m, embebedor=emb_falso))
+    c.post("/v2/referencia", files={"archivo": ("r.wav", wav_bytes(voz(seg=8)))}, data={"texto": "Hola."})
+    r = c.post("/v2/estudio/hablar", data={"texto": "Hola, soy Nico.\n\n  Nos vemos mañana.  \n"})
+    assert r.status_code == 200, r.text
+    frases = r.json()["frases"]
+    assert m.cargas == 1 and m.textos == ["Hola, soy Nico.", "Nos vemos mañana."]
+    assert [f["n"] for f in frases] == [1, 2] and frases[1]["texto"] == "Nos vemos mañana."
+    for f in frases:
+        assert f["calidad"]["similitud"] is not None  # comparada con la referencia del estudio
+        d = c.get(f["descargar"])
+        assert d.status_code == 200 and d.content[:4] == b"RIFF"
+    assert c.get(f"/v2/resultado/{r.json()['trabajo']}/9").status_code == 404
+    assert c.get(f"/v2/resultado/{r.json()['trabajo']}/0").status_code == 400
+
+
+def test_estudio_hablar_validaciones(cliente):
+    c, _ = cliente
+    assert c.post("/v2/estudio/hablar", data={"texto": " \n "}).status_code == 400
+    assert c.post("/v2/estudio/hablar", data={"texto": "\n".join(["a"] * 21)}).status_code == 400
+    assert c.post("/v2/estudio/hablar", data={"texto": "Hola", "motor": "otro"}).status_code == 400
+
+
+def test_estudio_hablar_sin_motor_da_503_al_tiro(tmp_path):
+    """Si Qwen3-TTS no está instalado responde de inmediato con lo que falta."""
+    from fastapi.testclient import TestClient
+    from vozclon import api
+
+    cfg = Config(datos=tmp_path / "datos", referencia_habla=None, qwen_python=str(tmp_path / "no" / "python"))
+    c = TestClient(api.crear_app(cfg))
+    r = c.post("/v2/estudio/hablar", data={"texto": "Hola"})
+    assert r.status_code == 503
+    assert "instalar_qwen3tts" in r.json()["detail"] and "REFERENCIA_HABLA" in r.json()["detail"]
