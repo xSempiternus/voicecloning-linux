@@ -89,3 +89,43 @@ def test_sin_resemblyzer_no_inventa_similitud(tmp_path):
     a = audio.guardar(tmp_path / "a.wav", voz(), SR)
     c = calidad.evaluar(a, referencia=a, embebedor=None)
     assert c.similitud is None and "resemblyzer" in c.similitud_nota
+
+
+def test_resemblyzer_carga_sus_pesos_con_pytorch_nuevo(tmp_path, monkeypatch):
+    """PyTorch >= 2.6: weights_only=False solo para el pretrained.pt de Resemblyzer (issue #3)."""
+    import sys
+    import types
+
+    from vozclon import calidad
+
+    llamadas = []
+
+    def load_original(f, *args, **kw):
+        llamadas.append((str(f), kw.get("weights_only", True)))
+        return {"model_state": {}}
+
+    torch = types.ModuleType("torch")
+    torch.load = load_original
+    paquete = tmp_path / "resemblyzer"
+    paquete.mkdir()
+    (paquete / "pretrained.pt").touch()
+    rz = types.ModuleType("resemblyzer")
+    rz.__file__ = str(paquete / "__init__.py")
+
+    class VoiceEncoder:
+        def __init__(self, verbose=True):
+            torch.load(paquete / "pretrained.pt", map_location="cpu")  # como hace Resemblyzer
+            torch.load(tmp_path / "otro.pt")                             # cualquier otro archivo
+
+        def embed_utterance(self, x):
+            return np.ones(3)
+
+    rz.VoiceEncoder = VoiceEncoder
+    rz.preprocess_wav = lambda x, source_sr=None: x
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "resemblyzer", rz)
+
+    emb = calidad.embebedor_resemblyzer()
+    assert emb is not None and emb(np.zeros(10), 16000).shape == (3,)
+    assert llamadas == [(str(paquete / "pretrained.pt"), False), (str(tmp_path / "otro.pt"), True)]
+    assert torch.load is load_original  # se restaura

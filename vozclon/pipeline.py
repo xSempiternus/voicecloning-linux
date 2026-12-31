@@ -102,11 +102,24 @@ class ResultadoHabla:
     avisos: list[str] = field(default_factory=list)
 
 
+def _cerrar_habla(salida: Path, nombre_motor: str, texto: str, avisos_motor: list[str], cfg: Config,
+                  carpeta: Path, embebedor) -> ResultadoHabla:
+    """Nivela a -20 dB RMS, mide calidad y deja voz.wav + reporte.json en `carpeta`."""
+    from . import calidad
+
+    x, sr = audio.cargar(salida, sr=None)
+    voz = audio.guardar(carpeta / "voz.wav", audio.normalizar_rms(x, -20.0), sr)
+    cal = calidad.evaluar(voz, cfg.referencia_habla, embebedor).a_dict()
+    avisos = list(avisos_motor) + cal["avisos"]
+    rep = carpeta / "reporte.json"
+    rep.write_text(json.dumps({"motor": nombre_motor, "caracteres": len(texto), "calidad": cal,
+                               "avisos": avisos}, ensure_ascii=False, indent=2))
+    return ResultadoHabla(voz, cal, rep, avisos)
+
+
 def hablar(texto: str, motor: Motor, cfg: Config, trabajo_dir: Path, extra: dict | None = None,
            embebedor=None) -> ResultadoHabla:
     """Texto → tu voz con un motor TTS, nivelada a -20 dB RMS y con su reporte de calidad."""
-    from . import calidad
-
     texto = texto.strip()
     if not texto:
         raise ValueError("El texto está vacío.")
@@ -114,12 +127,33 @@ def hablar(texto: str, motor: Motor, cfg: Config, trabajo_dir: Path, extra: dict
     entrada = trabajo_dir / "texto.txt"
     entrada.write_text(texto, encoding="utf-8")
     salida = motor.convertir(Peticion(entrada, trabajo_dir / "salida_motor", extra=dict(extra or {})))
-    x, sr = audio.cargar(salida, sr=None)
-    voz = audio.guardar(trabajo_dir / "voz.wav", audio.normalizar_rms(x, -20.0), sr)
     avisos = list(getattr(motor, "avisos", lambda: [])())
-    cal = calidad.evaluar(voz, cfg.referencia_habla, embebedor).a_dict()
-    avisos += cal["avisos"]
-    rep = trabajo_dir / "reporte.json"
-    rep.write_text(json.dumps({"motor": motor.nombre, "caracteres": len(texto), "calidad": cal,
-                               "avisos": avisos}, ensure_ascii=False, indent=2))
-    return ResultadoHabla(voz, cal, rep, avisos)
+    return _cerrar_habla(salida, motor.nombre, texto, avisos, cfg, trabajo_dir, embebedor)
+
+
+def hablar_varias(textos: list[str], motor: Motor, cfg: Config, trabajo_dir: Path,
+                  extra: dict | None = None, embebedor=None) -> list[ResultadoHabla]:
+    """Varias frases → un audio por frase, cargando el modelo una sola vez (issue #3).
+
+    Si el motor sabe generar en lote (tiene `salidas`), todas van en una sola
+    llamada; si no, se llama una vez por frase. Cada frase queda en
+    trabajo_dir/NN/ con su voz.wav y reporte.json.
+    """
+    textos = [t.strip() for t in textos if t.strip()]
+    if not textos:
+        raise ValueError("No hay frases: el texto está vacío.")
+    if len(textos) == 1 or not hasattr(motor, "salidas"):
+        return [hablar(t, motor, cfg, trabajo_dir / f"{i:02d}", extra, embebedor)
+                for i, t in enumerate(textos, 1)]
+    trabajo_dir.mkdir(parents=True, exist_ok=True)
+    entradas = []
+    for i, t in enumerate(textos, 1):
+        (trabajo_dir / f"{i:02d}").mkdir(exist_ok=True)
+        entrada = trabajo_dir / f"{i:02d}" / "texto.txt"
+        entrada.write_text(t, encoding="utf-8")
+        entradas.append(entrada)
+    pet = Peticion(entradas[0], trabajo_dir / "salida_motor", extra={**(extra or {}), "textos": entradas})
+    motor.convertir(pet)
+    avisos = list(getattr(motor, "avisos", lambda: [])())
+    return [_cerrar_habla(salida, motor.nombre, t, avisos, cfg, trabajo_dir / f"{i:02d}", embebedor)
+            for i, (t, salida) in enumerate(zip(textos, motor.salidas(pet)), 1)]

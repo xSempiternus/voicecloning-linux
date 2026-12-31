@@ -1,2 +1,4 @@
 # Similitud de hablante para `python -m vozclon calidad` (instala torch; opcional)
 resemblyzer
+# webrtcvad (dependencia de Resemblyzer) importa pkg_resources, que setuptools 81+ ya no trae
+setuptools<81

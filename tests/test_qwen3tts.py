@@ -144,3 +144,51 @@ def test_runner_finetune(tmp_path, monkeypatch):
     rc = qwen3tts_runner.main(["--texto-archivo", str(txt), "--salida", str(tmp_path / "a.wav"),
                                "--modelo", "ck", "--hablante", "niko"])
     assert rc == 0 and ("custom", "Hola.", "niko", "spanish") in llamadas
+
+
+def test_runner_varias_frases_carga_el_modelo_una_vez(tmp_path, monkeypatch):
+    """Issue #3: varias frases en una llamada = un from_pretrained y un prompt."""
+    import soundfile as sf
+
+    from vozclon.motores import qwen3tts_runner
+
+    llamadas = []
+    _modulos_falsos(monkeypatch, llamadas)
+    ref, reft = tmp_path / "ref.wav", tmp_path / "ref.txt"
+    reft.write_text("Hola, soy Nico.")
+    argv = ["--referencia", str(ref), "--referencia-texto", str(reft)]
+    for i, frase in enumerate(["Uno.", "Dos.", "Tres."], 1):
+        t = tmp_path / f"t{i}.txt"; t.write_text(frase)
+        argv += ["--texto-archivo", str(t), "--salida", str(tmp_path / "o" / f"{i}.wav")]
+    assert qwen3tts_runner.main(argv) == 0
+    assert sum(c[0] == "from_pretrained" for c in llamadas) == 1
+    assert sum(c[0] == "prompt" for c in llamadas) == 1
+    assert [c[1] for c in llamadas if c[0] == "clone"] == ["Uno.", "Dos.", "Tres."]
+    for i in (1, 2, 3):
+        x, sr = sf.read(tmp_path / "o" / f"{i}.wav")
+        assert sr == 24000 and len(x) == 2400
+
+
+def test_runner_salidas_no_calzan(tmp_path, monkeypatch):
+    from vozclon.motores import qwen3tts_runner
+
+    _modulos_falsos(monkeypatch, [])
+    t = tmp_path / "t.txt"; t.write_text("Hola.")
+    rc = qwen3tts_runner.main(["--texto-archivo", str(t), "--texto-archivo", str(t),
+                               "--salida", str(tmp_path / "a.wav"), "--referencia", "r.wav"])
+    assert rc == 2
+
+
+def test_comando_con_varias_frases(tmp_path):
+    ref = tmp_path / "ref.wav"; ref.touch()
+    m = Qwen3TTS(cfg_tts(tmp_path, referencia_habla=ref))
+    textos = [tmp_path / "a.txt", tmp_path / "b.txt"]
+    p = Peticion(textos[0], tmp_path / "out", extra={"textos": textos})
+    argv, _ = m.comando(p)
+    pares = [(argv[i + 1], argv[i + 3]) for i, x in enumerate(argv) if x == "--texto-archivo"]
+    assert pares == [(str(textos[0]), str(tmp_path / "out" / "tts_01.wav")),
+                     (str(textos[1]), str(tmp_path / "out" / "tts_02.wav"))]
+    assert m.salidas(p) == [tmp_path / "out" / "tts_01.wav", tmp_path / "out" / "tts_02.wav"]
+    # una sola frase: mismo comando de siempre
+    argv1, _ = m.comando(Peticion(textos[0], tmp_path / "out"))
+    assert argv1.count("--texto-archivo") == 1 and argv1[argv1.index("--salida") + 1].endswith("tts.wav")

@@ -11,6 +11,7 @@
 > bash scripts/instalar_qwen3tts.sh
 > export VOZCLON_REFERENCIA_HABLA=~/voz/ref_10s.wav VOZCLON_REFERENCIA_HABLA_TEXTO=~/voz/ref_10s.txt
 > python -m vozclon hablar "Hola, soy Nico." --salida prueba.wav
+> python -m vozclon hablar --lineas frases.txt --salida-dir prueba/   # varias frases, una sola carga del modelo
 > python -m vozclon calidad prueba.wav v1_sovits.wav --referencia ~/voz/ref_10s.wav
 > ```
 >
