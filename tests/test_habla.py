@@ -115,3 +115,57 @@ def test_cli_calidad(tmp_path, capsys):
     assert main(["calidad", str(a), str(b)]) == 0
     r = json.loads(capsys.readouterr().out)
     assert r[0]["archivo"].endswith("qwen.wav") and r[1]["veredicto"] == "con problemas"
+
+
+class TTSLoteFalso(TTSFalso):
+    """Como TTSFalso, pero genera todas las frases en una sola llamada (como Qwen3TTS)."""
+
+    def __init__(self):
+        super().__init__()
+        self.llamadas = 0
+
+    def salidas(self, p):
+        return [p.salida_dir / f"tts_{i:02d}.wav" for i in range(1, len(p.extra["textos"]) + 1)]
+
+    def convertir(self, p, timeout=None):
+        self.llamadas += 1
+        for t, salida in zip(p.extra["textos"], self.salidas(p)):
+            texto = t.read_text(encoding="utf-8")
+            self.textos.append(texto)
+            audio.guardar(salida, voz(seg=max(1.0, 0.1 * len(texto))), 16000)
+        return self.salidas(p)[0]
+
+
+def test_hablar_varias_una_sola_llamada(cfg, tmp_path):
+    from vozclon.pipeline import hablar_varias
+
+    m = TTSLoteFalso()
+    res = hablar_varias(["Uno.", "  ", "Dos frases aquí."], m, cfg, tmp_path / "t")
+    assert m.llamadas == 1 and m.textos == ["Uno.", "Dos frases aquí."]
+    assert [r.voz for r in res] == [tmp_path / "t" / "01" / "voz.wav", tmp_path / "t" / "02" / "voz.wav"]
+    assert all(r.calidad["veredicto"] == "limpio" for r in res)
+    assert json.loads(res[1].reporte.read_text())["caracteres"] == len("Dos frases aquí.")
+
+
+def test_hablar_varias_motor_sin_lote(cfg, tmp_path):
+    from vozclon.pipeline import hablar_varias
+
+    m = TTSFalso()
+    res = hablar_varias(["Uno.", "Dos."], m, cfg, tmp_path / "t")
+    assert m.textos == ["Uno.", "Dos."] and len(res) == 2
+
+
+def test_cli_hablar_lineas(cfg, tmp_path, monkeypatch, capsys):
+    from vozclon import __main__ as cli
+
+    m = TTSLoteFalso()
+    monkeypatch.setattr(cli, "obtener_tts", lambda nombre, c: m)
+    monkeypatch.setattr(cli, "Config", lambda: cfg)
+    monkeypatch.setattr("vozclon.calidad.embebedor_resemblyzer", lambda: None)
+    frases = tmp_path / "frases.txt"
+    frases.write_text("Nos vemos mañana.\n\nHoy les muestro mi proyecto.\n", encoding="utf-8")
+    assert cli.main(["hablar", "--lineas", str(frases), "--salida-dir", str(tmp_path / "wavs")]) == 0
+    salida = json.loads(capsys.readouterr().out)
+    assert m.llamadas == 1
+    assert [s["voz"] for s in salida] == [str(tmp_path / "wavs" / "01.wav"), str(tmp_path / "wavs" / "02.wav")]
+    assert (tmp_path / "wavs" / "02.wav").exists()

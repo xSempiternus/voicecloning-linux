@@ -44,6 +44,13 @@ python -m vozclon motores
 python -m vozclon hablar "Hola, soy Nico y esta es mi voz clonada." --salida prueba.wav
 ```
 
+Varias frases: el modelo se carga una sola vez (cada llamada aparte lo vuelve a cargar, ~3 min con la GPU de 4 GB):
+
+```bash
+python -m vozclon hablar "Nos vemos mañana." "Hoy les muestro mi proyecto." --salida-dir prueba/
+python -m vozclon hablar --lineas frases.txt --salida-dir prueba/    # una frase por línea → 01.wav, 02.wav...
+```
+
 Consejos para la referencia: micrófono cerca, pieza sin eco, sin música, tono natural (el modelo copia también la energía y el ritmo). La transcripción exacta activa el modo ICL, que se parece bastante más que el x-vector solo.
 
 Con poca VRAM: `export VOZCLON_TTS_MODELO=Qwen/Qwen3-TTS-12Hz-0.6B-Base`.
