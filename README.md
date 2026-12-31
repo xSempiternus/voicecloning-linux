@@ -6,6 +6,8 @@
 > **Applio / RVC v2** (entrenado con tu voz), API `uvicorn vozclon.api:app` y pruebas en `tests/`.
 > **Habla con tu voz (dic-2026):** motor **Qwen3-TTS** (texto → tu voz, Apache-2.0, español) y métrica de calidad
 > (pitidos, zumbido, recorte, similitud de hablante). Por qué y cómo: [`docs/TTS_QWEN3.md`](docs/TTS_QWEN3.md).
+> **Estudio en el navegador:** `uvicorn vozclon.api:app` y abre `http://localhost:8000/v2/estudio` para grabar tu
+> referencia, probar frases con tu voz y ver su nota de calidad sin usar la terminal.
 >
 > ```bash
 > bash scripts/instalar_qwen3tts.sh

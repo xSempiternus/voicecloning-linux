@@ -55,6 +55,20 @@ Consejos para la referencia: micrófono cerca, pieza sin eco, sin música, tono 
 
 Con poca VRAM: `export VOZCLON_TTS_MODELO=Qwen/Qwen3-TTS-12Hz-0.6B-Base`.
 
+### Sin terminal: el estudio en el navegador
+
+```bash
+uvicorn vozclon.api:app --port 8000      # y abre http://localhost:8000/v2/estudio
+```
+
+1. **Tu voz de referencia:** graba con el micrófono (el medidor se pone verde entre 5 y 15 s) leyendo la frase que muestra, o sube un archivo. Corrige el texto si dijiste otra cosa: debe calzar exacto. La nota avisa si quedó corta o larga, baja, con pitidos, zumbido o recorte. Se guarda en `data/v2/estudio/` y, mientras exista, manda sobre `VOZCLON_REFERENCIA_HABLA` (botón *Borrar* para volver a la de las variables).
+2. **Prueba frases:** una por línea, todas en una sola carga del modelo. Cada frase sale con reproductor, descarga en WAV y su nota: pitidos, zumbido, recorte y parecido con tu voz (Resemblyzer, si está instalado; la raya marca 0,75).
+3. **Medir otro audio:** la misma nota para cualquier archivo, por ejemplo una exportación de otro programa.
+
+El micrófono solo funciona en `localhost` o con https: desde otro equipo de la red, sube el archivo.
+
+Rutas que usa: `GET/POST/DELETE /v2/referencia`, `GET /v2/referencia/audio`, `POST /v2/estudio/hablar`, `GET /v2/resultado/{trabajo}/{n}`, `POST /v2/calidad`.
+
 ### Nivel "Professional": fine-tune con tu voz
 
 1. Graba 10-30 min de habla variada en clips de 1-15 s, cada uno con su `.txt` al lado (`frase_001.wav` + `frase_001.txt`). Puedes transcribir con Whisper y corregir a mano.
